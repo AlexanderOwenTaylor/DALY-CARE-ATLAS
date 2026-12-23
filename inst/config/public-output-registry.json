@@ -1825,7 +1825,7 @@
         },
         "summary_status": {
           "label": "Summary availability",
-          "definition": "Published only after a complete source scan, reviewed person key and disclosure checks. Other states expose no counts or categories."
+          "definition": "Published distributions require a complete scan, a reviewed person key and disclosure checks. Completed v2 assessments with zero usable values can retain a screened denominator and partition counts for empty_source, all_missing, all_unrecognised, all_conflicting or no_usable_values. They have no distribution. Other unpublished outcomes have no counts. An unavailable count is unknown."
         },
         "denominator_n": {
           "label": "People in source",
@@ -1841,7 +1841,7 @@
         },
         "unit_status": {
           "label": "Unit verification",
-          "definition": "Unverified: numeric summaries retain stored values without conversion or an inferred clinical unit."
+          "definition": "A verified v2 unit requires reviewed evidence for the exact source and field and a matching numeric policy. Only a published distribution permits grouped interpretation. Configured units and reference definitions cannot verify stored units."
         },
         "p25": {
           "label": "Lower quartile",

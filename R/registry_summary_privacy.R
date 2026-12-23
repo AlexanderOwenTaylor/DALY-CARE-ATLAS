@@ -73,7 +73,7 @@ atlas_registry_privacy_schema_ok <- function(row,field) {
 }
 atlas_registry_privacy_category_cells <- function(raw,field) {
   if(!is.character(raw)||length(raw)!=1L||is.na(raw)||nchar(raw,type='bytes')>65536L) return(NULL)
-  values <- tryCatch(jsonlite::fromJSON(raw,simplifyVector=FALSE),error=function(e) NULL)
+  values <- tryCatch(jsonlite::parse_json(raw,simplifyVector=FALSE),error=function(e) NULL)
   if(is.null(values)||!is.list(values)||!is.null(names(values))||length(values)>length(field$categories)) return(NULL)
   codes <- character(); cells <- list(); allowed <- unlist(field$categories,use.names=FALSE)
   for(value in values) {

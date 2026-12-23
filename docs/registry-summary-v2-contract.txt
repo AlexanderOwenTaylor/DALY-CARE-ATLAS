@@ -69,6 +69,15 @@ ceiling, archived run/privacy threshold and the strict integer row threshold.
 Failed/incomplete queries carry no derived quantities. Unknown input tokens,
 identifiers and exception messages never leave the grouped SQL result.
 
+The summary_status column describes the screened result. A published result
+includes the approved distribution and its assessed partition. A complete,
+disclosure-safe assessment with n_valid = 0 can retain denominator_n and the
+partition counts. The five such outcomes are empty_source, all_missing,
+all_unrecognised, all_conflicting and no_usable_values. They contain no
+categories, numeric groups or estimates. For all_unrecognised the publication
+status is needs_mapping. For the other four it is not_applicable. Other
+unpublished results carry no counts. Treat missing counts as unknown.
+
 Numeric parsing accepts bounded decimal/exponent grammar, up to 1024 characters
 and four exponent digits. Zero and exact decimal values from
 2.2250738585072014e-308 through 1.7976931348623157e308 are allowed. Negative,
@@ -109,6 +118,39 @@ numeric policies and public binding identity/unit/conversion/checksum are
 included. evidence_source, evidence_revision and local filenames are excluded.
 The resource derives from local validated configuration, never archived rows.
 The external script works with file:// and hosted sites and is manifested.
+
+Passive registry metadata for the R runner
+Within the same build, join assessments to the screened registry_field_summaries
+download on both table_name and source_column. Each assessment retains the
+source contract version, summary status and count basis. The collection, data,
+publication and policy fields are null on legacy v1 rows. The legacy no_values
+reason remains unknown. Counts and cells stay in the screened download.
+
+Use evidence_scope as the decision for this handoff. distribution permits the
+screened category or band distribution, assessed_counts_only permits the
+screened distinct-person partition, and unavailable supplies no usable count.
+The source summary_status remains visible if current evidence checks fail.
+In that case evidence_scope is unavailable even if the source said published.
+Source-record availability in column_profiles has a different denominator.
+
+configured_unit comes from a single exact damyda_numeric_fields row when
+available. Reference definitions such as NPU have no automatic field join.
+Only a current verified binding for the exact field and unit can establish
+verified_unit. A binding alone does not permit numerical interpretation.
+Synthetic evidence is confined to the synthetic build.
+
+For numeric interpretation require distribution, a verified unit and exactly
+one matching policy in policies. Match table_name, source_column,
+numeric_policy_id, numeric_policy_checksum and band_level. Verify unit_code
+against verified_unit, and compare the evidence and binding checksums with
+the screened row. An absent policy or mismatch forbids interpretation.
+band_level is a zero-based decimal string in this view. levels contains the
+policy's zero-based edge indices. Only bands at the selected level may be
+used to interpret numeric_groups_json by band_id. The lower bound is
+inclusive, the upper bound exclusive, and null upper means unbounded.
+The edges and levels define the grouping policy and provide no counts
+at finer resolutions. A band definition alone establishes no observations.
+No registry result establishes event timing, treatment order or eligibility.
 
 Catalogue metadata
 Metadata authority is established before generic projection from the current or
@@ -163,6 +205,8 @@ The 217 registry fields contain no date-valued policy; this contract does not
 manufacture date-format interpretations for unrelated date fields.
 
 Validation
+tests/test-metadata-registry.R checks screened assessment scopes, unit authority,
+coarsened bounds, cross-source identity and rejection of stale evidence.
 tests/test-registry-v2.R creates synthetic local evidence and grouped fixtures.
 tests/test-registry-v2.py executes actual generated SQLite SQL and the Python
 guard. tests/test-registry-v2.js verifies the same R golden rows independently.

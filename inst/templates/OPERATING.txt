@@ -7,3 +7,7 @@ For offline rebuilding use Rscript scripts/rebuild_atlas_from_outputs.R <run_dir
 This build can remain partial because collection or interpretation evidence is incomplete. A successfully created website or ZIP does not change that evidence state. Live NGC validation is a separate acceptance step.
 
 CSV nullable empty strings and null share the same missing-cell representation. Preserve quoted empty records when importing; for R read.csv use blank.lines.skip=FALSE.
+Research workspace
+Open Home to search disease questions, review the three study checklists or check a source, field, test or year. The clinical and table links in evidence details open a separate local tab. Study progress, queries and filters live only in this page. Reloading a scoped view expires that selection. Never enter patient details.
+A candidate field is a name match. A reference code does not establish a test observation. Published row counts cannot establish a person denominator or identify shared patients across sources. Missing, withheld and unavailable evidence require a source-owner review. Check the collection and interpretation states independently before using any summary.
+The archive is subject to local disclosure review. Successful generation is not authorization to release it.

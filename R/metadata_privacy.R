@@ -7,18 +7,54 @@ atlas_metadata_descriptor <- function(context,source,column,value,descriptor) {
   key<-atlas_metadata_key(source,column,value,descriptor)
   exists(key,envir=context$definitions,inherits=FALSE)||tolower(trimws(descriptor,whitespace='[ ]')) %in% context$vocabulary
 }
-atlas_metadata_context <- function(payload=list(),root='.',columns=NULL,sources=NULL) {
-  if(is.null(columns))columns<-payload$column_profile_rows
-  if(is.data.frame(columns))columns<-lapply(seq_len(nrow(columns)),function(i)as.list(columns[i,,drop=FALSE]))
-  valid<-function(x)is.character(x)&&length(x)==1&&!is.na(x)&&nzchar(x)&&nchar(x)<=240&&!grepl('[[:cntrl:]]',x)
-  pairs<-new.env(hash=TRUE,parent=emptyenv());definitions<-new.env(hash=TRUE,parent=emptyenv())
-  for(row in columns)if(valid(row$table_name)&&valid(row$column_name))assign(atlas_metadata_key(row$table_name,row$column_name),TRUE,envir=pairs)
+atlas_metadata_valid_text <- function(x) is.character(x)&&length(x)==1&&!is.na(x)&&nzchar(x)&&nchar(x)<=240&&!grepl('[[:cntrl:]]',x)
+
+# Generation and screening use the same source-qualified relationships.
+# A display label or a similar spelling in a second registry is never a key.
+atlas_metadata_reference <- function(root='.') {
+  valid <- atlas_metadata_valid_text
   paths<-c(file.path(root,'config/metadata-descriptor-definitions.json'),file.path(root,'inst/config/metadata-descriptor-definitions.json'),system.file('config','metadata-descriptor-definitions.json',package='dalycareatlas'))
   paths<-paths[nzchar(paths)&file.exists(paths)]
   resource<-if(length(paths))tryCatch(jsonlite::fromJSON(paths[1],simplifyVector=FALSE),error=function(e)NULL) else NULL
   if(!is.list(resource)||length(resource)!=7||!setequal(names(resource),c('version','normalisation','descriptors','provenance','display_definitions','registry_concepts','panels'))||!identical(resource$version,'metadata-descriptor-definitions-v1')||!identical(resource$normalisation,'lower_trim_ascii_space')||!is.list(resource$descriptors)||!length(resource$descriptors)||!all(vapply(resource$descriptors,valid,logical(1)))||anyDuplicated(unlist(resource$descriptors))||!identical(resource$provenance,list(evidence_tier='local_reviewed_display_vocabulary',definition_source='vital_descriptor_definition',review_version='C2-fix1')))stop('Invalid reviewed descriptor vocabulary',call.=FALSE)
   record_sets<-list(display_definitions=c('descriptor','clinical_variable','semantic_meaning','clinical_concept_id','clinical_group','clinical_subgroup','mapping_confidence'),registry_concepts=c('source_name','raw_column','clinical_concept_id'),panels=c('panel_id','panel_section'))
   for(name in names(record_sets))if(!is.list(resource[[name]])||length(resource[[name]])>1000||!all(vapply(resource[[name]],function(r)is.list(r)&&length(r)==length(record_sets[[name]])&&setequal(names(r),record_sets[[name]])&&all(vapply(r,function(v)is.character(v)&&length(v)==1&&!is.na(v)&&nchar(v)<=2048&&!grepl('[[:cntrl:]]',v),logical(1))),logical(1))))stop('Invalid reviewed metadata display reference',call.=FALSE)
+  # These two exact definitions in registry_column_definition predate their
+  # inclusion in the reviewed display resource. Do not infer related variants.
+  reviewed <- c(resource$registry_concepts,list(
+    list(source_name='RKKP_LYFO',raw_column='IPI',clinical_concept_id='ipi'),
+    list(source_name='RKKP_DaMyDa',raw_column='Reg_Knogleforandringer',clinical_concept_id='myeloma_bone_disease')
+  ))
+  index <- new.env(hash=TRUE,parent=emptyenv())
+  for(row in reviewed) {
+    key <- paste(row$source_name,row$raw_column,sep='\r')
+    if(!is.null(index[[key]]) && !identical(index[[key]],row$clinical_concept_id))
+      stop('Conflicting reviewed registry concept identifiers',call.=FALSE)
+    index[[key]] <- row$clinical_concept_id
+  }
+  resource$registry_index <- index
+  resource
+}
+
+atlas_metadata_concept_id <- function(reference,source,column,descriptor,identity) {
+  if(nzchar(descriptor)) {
+    key <- tolower(trimws(descriptor,whitespace='[ ]'))
+    display <- Filter(function(d)identical(d$descriptor,key),reference$display_definitions)
+    if(length(display)==1L) return(display[[1]]$clinical_concept_id)
+  } else if(atlas_metadata_valid_text(source) && atlas_metadata_valid_text(column)) {
+    registered <- reference$registry_index[[paste(source,column,sep='\r')]]
+    if(!is.null(registered)) return(registered)
+  }
+  identity
+}
+
+atlas_metadata_context <- function(payload=list(),root='.',columns=NULL,sources=NULL) {
+  if(is.null(columns))columns<-payload$column_profile_rows
+  if(is.data.frame(columns))columns<-lapply(seq_len(nrow(columns)),function(i)as.list(columns[i,,drop=FALSE]))
+  valid <- atlas_metadata_valid_text
+  pairs<-new.env(hash=TRUE,parent=emptyenv());definitions<-new.env(hash=TRUE,parent=emptyenv())
+  for(row in columns)if(valid(row$table_name)&&valid(row$column_name))assign(atlas_metadata_key(row$table_name,row$column_name),TRUE,envir=pairs)
+  resource <- atlas_metadata_reference(root)
   vocabulary<-unlist(resource$descriptors,use.names=FALSE)
   local<-Sys.getenv('DALYCARE_METADATA_DEFINITIONS_FILE','')
   if(nzchar(local)) {
@@ -101,12 +137,12 @@ atlas_metadata_screen <- function(row,context) {
   label<-context$labels[context$labels$system==source&context$labels$code==column,,drop=FALSE]
   reviewed<-nrow(label)==1
   display<-Filter(function(d)d$descriptor==tolower(trimws(descriptor,whitespace='[ ]')),context$reference$display_definitions)
-  concept<-Filter(function(d)d$source_name==source&&d$raw_column==column,context$reference$registry_concepts)
-  expected<-list(clinical_variable=if(nzchar(descriptor))descriptor else if(reviewed)label$label[1] else column,semantic_meaning=if(!nzchar(descriptor)&&reviewed)label$definition[1] else 'Description unavailable',clinical_concept_id=if(!nzchar(descriptor)&&length(concept))concept[[1]]$clinical_concept_id else text('semantic_id'),clinical_group=if(nzchar(descriptor))'Vitals' else if(startsWith(source,'RKKP_'))'Disease Registries' else if(is.null(profile$domain))'Source fields' else profile$domain,clinical_subgroup=if(is.null(profile$subdomain))'Source fields' else profile$subdomain,mapping_confidence=if(reviewed)'reviewed_display_label' else 'unreviewed')
-  if(nzchar(descriptor)&&length(display))for(key in setdiff(names(display[[1]]),'descriptor'))expected[[key]]<-display[[1]][[key]]
+  concept <- atlas_metadata_concept_id(context$reference,source,column,descriptor,text('semantic_id'))
+  expected<-list(clinical_variable=if(nzchar(descriptor))descriptor else if(reviewed)label$label[1] else column,semantic_meaning=if(!nzchar(descriptor)&&reviewed)label$definition[1] else 'Description unavailable',clinical_concept_id=concept,clinical_group=if(nzchar(descriptor))'Vitals' else if(startsWith(source,'RKKP_'))'Disease Registries' else if(is.null(profile$domain))'Source fields' else profile$domain,clinical_subgroup=if(is.null(profile$subdomain))'Source fields' else profile$subdomain,mapping_confidence=if(reviewed)'reviewed_display_label' else 'unreviewed')
+  if(nzchar(descriptor)&&length(display))for(key in setdiff(names(display[[1]]),c('descriptor','clinical_concept_id')))expected[[key]]<-display[[1]][[key]]
   expected$mapping_status<-if(nzchar(descriptor)&&text('mapping_status')=='saved_definition_inventory_unassessed')'saved_definition_inventory_unassessed' else if(reviewed||length(display))'reviewed_display_label' else 'description_unavailable'
   expected$privacy_note<-'Schema and reviewed definition metadata only; no observation is asserted.'
-  expected$clinical_caveat<-'Stored unit unverified. Definition metadata does not establish current observations.'
+  expected$clinical_caveat<-'This definition does not verify a stored unit or establish current observations. Check the exact source and field in the registry assessment for separate unit evidence.'
   expected$search_terms<-paste(unique(c(source,column,value,descriptor,expected$clinical_variable)),collapse='; ')
   expected$raw_field_label<-paste0(source,'.',column,if(nzchar(descriptor))paste0(' = ',descriptor),' -> ',expected$clinical_variable)
   expected$curator_label_provenance<-if(reviewed||length(display))'Reviewed local metadata definition' else NULL

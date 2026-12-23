@@ -645,6 +645,7 @@ patobank_ki67_source_location <- function(source_resolution = NULL, sources = NU
     if (any(hit)) {
       row <- source_resolution[which(hit)[[1]], , drop = FALSE]
       return(list(
+        file_source = identical(as.character((row$source_type %||% "")[[1]]), "file"),
         db_name = as.character((row$db_name %||% "")[[1]] %||% ""),
         schema = as.character((row$schema %||% "public")[[1]] %||% "public"),
         table = as.character((row$table %||% row$resolved_table %||% "SDS_pato")[[1]] %||% "SDS_pato")
@@ -679,6 +680,17 @@ patobank_ki67_build_outputs <- function(project_root = ".", db_adapter = NULL, s
     return(patobank_ki67_outputs_from_frame(db_adapter$patobank_ki67_source_frame, min_cell_count = min_cell_count))
   }
   loc <- patobank_ki67_source_location(source_resolution = source_resolution, sources = sources)
+  # An unresolved relation has no SQL identity to validate or regenerate during
+  # an offline rebuild. Keep its explicit unavailable status without emitting
+  # a template with empty quoted identifiers or looking up a file in a database.
+  relation <- c(loc$schema, loc$table)
+  if (isTRUE(loc$file_source) || anyNA(relation) || any(!nzchar(trimws(relation)))) {
+    return(patobank_ki67_fail_closed_outputs(
+      reason_id = "source_relation_not_found",
+      label = "PATOBANK/SDS_pato source relation",
+      notes = "No database relation was established for this source. Query templates and counts are unavailable."
+    ))
+  }
   columns <- patobank_ki67_columns_from_adapter(db_adapter, loc$db_name, loc$schema, loc$table)
   if (!length(columns)) {
     return(patobank_ki67_fail_closed_outputs(

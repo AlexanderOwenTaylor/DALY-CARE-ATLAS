@@ -3,7 +3,8 @@ atlas_loading_budget <- function(stage,directory) {
   common<-c('DALYCARE_clinical.html','atlas-shell.css','DALYCARE_directory.js','DALYCARE_search.js','atlas-reader.js','atlas-shell.js','atlas-topic.js','atlas-topic.css')
   route_bytes<-max(c(0,file.info(list.files(stage,pattern='^atlas-route-.*[.]js$',full.names=TRUE))$size))
   size<-function(names)sum(file.info(file.path(stage,unique(c(names,'favicon.svg'))))$size)+if('atlas-topic.js'%in%names)route_bytes else 0
-  routes<-list(list(route='home',bytes=size(c('DALYCARE_atlas.html','atlas-pages.css','DALYCARE_entry.js','atlas-entry.js'))),list(route='clinical topic',bytes=size(common)),list(route='clinical source membership',bytes=size(c(common,'DALYCARE_membership.js'))))
+  home<-c('DALYCARE_atlas.html','DALYCARE_entry.js','atlas-entry.js','atlas-pages.css','atlas-workspace.js','atlas-workspace.css','DALYCARE_directory.js','DALYCARE_search.js')
+  routes<-list(list(route='home',bytes=size(home)),list(route='research evidence',bytes=size(c(home,'atlas-reader.js','atlas-evidence.js'))),list(route='clinical topic',bytes=size(common)),list(route='clinical source membership',bytes=size(c(common,'DALYCARE_membership.js'))))
   descriptors<-list()
   for(entry in directory$tables){text<-paste(readLines(file.path(stage,entry$descriptor),encoding='UTF-8',warn=FALSE),collapse='\n');table<-jsonlite::fromJSON(sub('\\);$','',sub('^.*?registerDescriptor\\(','',text)),simplifyVector=FALSE)$table;descriptors[[table$id]]<-list(entry=entry,table=table)
     deps<-c(common,entry$descriptor);shards<-table$shards

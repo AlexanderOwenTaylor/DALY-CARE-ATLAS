@@ -149,6 +149,8 @@ if (inherits(.dalycare_result, "error")) {
   cat("\nDALY-CARE atlas run complete.\n")
   cat("Run directory: ", .dalycare_result$run_dir, "\n", sep = "")
   cat("HTML: ", .dalycare_result$html, "\n", sep = "")
+  cat("Metadata guide: ", file.path(.dalycare_result$run_dir,"site","metadata","index.html"), "\n", sep = "")
+  cat("Screened JSON: ", file.path(.dalycare_result$run_dir,"site","metadata","catalog.json"), "\n", sep = "")
   atlas_print_completion_report(.dalycare_result$completion)
   cat("Completion report: ", .dalycare_result$completion_summary, "\n", sep="")
   cat("Registry report: ", .dalycare_result$registry_completion, "\n", sep="")

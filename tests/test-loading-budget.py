@@ -9,7 +9,7 @@ class FilteredBudget(unittest.TestCase):
  def test_production_shaped_source_page_loads_only_one_matching_shard(self):
   with tempfile.TemporaryDirectory() as tmp:
    stage=Path(tmp)
-   for name in ('DALYCARE_clinical.html','atlas-shell.css','DALYCARE_directory.js','DALYCARE_search.js','atlas-reader.js','atlas-shell.js','atlas-topic.js','atlas-topic.css','DALYCARE_atlas.html','atlas-pages.css','DALYCARE_entry.js','atlas-entry.js','DALYCARE_membership.js','favicon.svg','atlas-route-sources.js'):
+   for name in ('DALYCARE_clinical.html','atlas-shell.css','DALYCARE_directory.js','DALYCARE_search.js','atlas-reader.js','atlas-shell.js','atlas-topic.js','atlas-topic.css','DALYCARE_atlas.html','atlas-pages.css','DALYCARE_entry.js','atlas-entry.js','atlas-workspace.js','atlas-workspace.css','atlas-evidence.js','DALYCARE_membership.js','favicon.svg','atlas-route-sources.js'):
     (stage/name).write_bytes(b'x'*36000)
    shards=[]
    for i in range(2):
@@ -23,7 +23,7 @@ class FilteredBudget(unittest.TestCase):
  def test_filtered_prefix_charges_more_than_first_fifty_rows_in_both_publishers(self):
   with tempfile.TemporaryDirectory() as tmp:
    stage=Path(tmp)
-   for name in ('DALYCARE_clinical.html','atlas-shell.css','DALYCARE_directory.js','DALYCARE_search.js','atlas-reader.js','atlas-shell.js','atlas-topic.js','atlas-topic.css','DALYCARE_atlas.html','atlas-pages.css','DALYCARE_entry.js','atlas-entry.js','DALYCARE_membership.js','favicon.svg','atlas-route-sources.js'):
+   for name in ('DALYCARE_clinical.html','atlas-shell.css','DALYCARE_directory.js','DALYCARE_search.js','atlas-reader.js','atlas-shell.js','atlas-topic.js','atlas-topic.css','DALYCARE_atlas.html','atlas-pages.css','DALYCARE_entry.js','atlas-entry.js','atlas-workspace.js','atlas-workspace.css','atlas-evidence.js','DALYCARE_membership.js','favicon.svg','atlas-route-sources.js'):
     (stage/name).write_bytes(b'x'*100)
    (stage/'table-descriptors').mkdir();(stage/'output-shards').mkdir()
    shards=[]

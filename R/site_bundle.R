@@ -412,13 +412,13 @@ atlas_write_site_bundle <- function(site_dir,payload,tables,project_root='.',pro
     con <- file(path,'wb');on.exit(close(con));writeBin(charToRaw(enc2utf8(text)),con)
   }
   resources <- c(DALYCARE_atlas.html='DALYCARE_entry.html',DALYCARE_clinical.html='DALYCARE_lazy.html',DALYCARE_outputs.html='DALYCARE_lazy.html',`atlas-entry.js`='atlas-entry.js',`atlas-outputs.js`='atlas-outputs.js',`atlas-transport.js`='atlas-transport.js',`atlas-pages.css`='atlas-pages.css',`atlas-vitals.js`='atlas-vitals.js',`atlas-vitals.css`='atlas-vitals.css')
-  lazy_resources<-c('atlas-reader.js','atlas-shell.js','atlas-shell.css','atlas-topic.js','atlas-topic.css','atlas-route-registries.js','atlas-route-vitals.js','atlas-route-laboratory.js','atlas-route-treatment.js','atlas-route-situation.js','atlas-route-feasibility.js','atlas-route-infrastructure.js','atlas-route-variables.js','atlas-route-ehr.js','atlas-route-timeplace.js','atlas-route-sources.js','favicon.svg','THIRD_PARTY_NOTICES.txt','OPERATING.txt')
+  lazy_resources<-c('atlas-workspace.js','atlas-workspace.css','atlas-evidence.js','atlas-reader.js','atlas-shell.js','atlas-shell.css','atlas-topic.js','atlas-topic.css','atlas-route-registries.js','atlas-route-vitals.js','atlas-route-laboratory.js','atlas-route-treatment.js','atlas-route-situation.js','atlas-route-feasibility.js','atlas-route-infrastructure.js','atlas-route-variables.js','atlas-route-ehr.js','atlas-route-timeplace.js','atlas-route-sources.js','favicon.svg','THIRD_PARTY_NOTICES.txt','OPERATING.txt')
   resources<-c(resources,setNames(lazy_resources,lazy_resources))
   for(name in names(resources)) if(!file.copy(atlas_bundle_resource(resources[[name]],project_root),file.path(stage,name))) stop('Resource copy failed',call.=FALSE)
-  write('registry-v2.js',paste0('window.DALYCARE_REGISTRY_BUILD_ID = ',atlas_bundle_json(build_id),';\nwindow.DALYCARE_REGISTRY_V2_RESOURCE = ',atlas_bundle_json(registry_v2_public_resource(project_root)),';\n',paste(readLines(atlas_bundle_resource('registry-v2.js',project_root),warn=FALSE,encoding='UTF-8'),collapse='\n')))
+  public_registry <- registry_v2_public_resource(project_root)
+  write('registry-v2.js',paste0('window.DALYCARE_REGISTRY_BUILD_ID = ',atlas_bundle_json(build_id),';\nwindow.DALYCARE_REGISTRY_V2_RESOURCE = ',atlas_bundle_json(public_registry),';\n',paste(readLines(atlas_bundle_resource('registry-v2.js',project_root),warn=FALSE,encoding='UTF-8'),collapse='\n')))
   write('DALYCARE_atlas_payload.js',transport_assets$script)
   write('DALYCARE_atlas_payload.json',transport_assets$json)
-  write('DALYCARE_entry.js',paste0('window.DALYCARE_ENTRY = ',atlas_bundle_json(list(synthetic_validation=synthetic,schema_version=1L,build_id=build_id,run_id=payload$run_id %||% '',provenance=provenance)),';\n'))
   dir.create(file.path(stage,'output-shards'));dir.create(file.path(stage,'table-descriptors'));dir.create(file.path(stage,'downloads'));canonical<-list()
   registration <- function(table_id,shard_id,rows) {
     data <- paste0('[',paste(unlist(rows,use.names=FALSE),collapse=','),']')
@@ -495,6 +495,7 @@ atlas_write_site_bundle <- function(site_dir,payload,tables,project_root='.',pro
   directory<-list(synthetic_validation=synthetic,schema_version=2L,build_id=build_id,run_id=payload$run_id %||% '',minimum_cell_count=minimum,tables=lapply(catalog_tables,function(t)c(t[intersect(c('id','title','status','represented_row_count'),names(t))],list(descriptor=paste0('table-descriptors/',t$id,'.js')))))
   source_identity<-canonical$sources;if(!length(source_identity))source_identity<-safe$catalog_rows
   directory$sources<-lapply(Filter(function(r)is.list(r)&&is.character(r$table_name)&&length(r$table_name)==1L,source_identity),function(r)setNames(lapply(c('table_name','load_status','domain','subdomain'),function(k)r[[k]]),c('table_name','load_status','domain','subdomain')))
+  write('DALYCARE_entry.js',paste0('window.DALYCARE_ENTRY = ',atlas_bundle_json(list(metadata='metadata/index.html',synthetic_validation=synthetic,schema_version=1L,build_id=build_id,run_id=payload$run_id %||% '',provenance=provenance,outcomes=atlas_publication_outcomes(payload$publication_phase_summary %||% canonical$run_summary))),';\n'))
   write('DALYCARE_membership.js',paste0('window.DALYCARE_MEMBERSHIP = ',atlas_bundle_json(list(build_id=build_id,inventory=safe$clinical_source_inventory)),';\n'))
   reference<-atlas_reference_search(write,build_id,canonical,catalog_tables)
   if(!is.null(reference)){directory$tables[[length(directory$tables)+1L]]<-reference$directory;atlas_public_csv(file.path(stage,'downloads/npu_reference_search.csv'),vapply(reference$table$columns,function(c)c$key,character(1)),reference$rows)}
@@ -505,8 +506,14 @@ atlas_write_site_bundle <- function(site_dir,payload,tables,project_root='.',pro
     if(!source%in%sources)sources<-c(sources,source)
     fields[[length(fields)+1L]]<-list(match(source,sources)-1L,field,labels[[source]][[field]] %||% '')}
   write('DALYCARE_search.js',paste0('window.DALYCARE_SEARCH = ',atlas_bundle_json(list(schema_version=1L,build_id=build_id,sources=as.list(sources),fields=fields)),';\n'))
-  for(names in list(c('DALYCARE_atlas.html','DALYCARE_entry.js','atlas-entry.js','atlas-pages.css'),c('DALYCARE_clinical.html','DALYCARE_directory.js','DALYCARE_search.js','atlas-reader.js','atlas-shell.js','atlas-topic.js','atlas-shell.css','atlas-topic.css')))if(sum(file.info(file.path(stage,names))$size)>524288)stop('Initial asset byte budget exceeded',call.=FALSE)
+  for(names in list(c('DALYCARE_atlas.html','DALYCARE_entry.js','atlas-entry.js','atlas-pages.css','atlas-workspace.js','atlas-workspace.css','DALYCARE_directory.js','DALYCARE_search.js'),c('DALYCARE_atlas.html','DALYCARE_entry.js','atlas-entry.js','atlas-pages.css','atlas-workspace.js','atlas-workspace.css','DALYCARE_directory.js','DALYCARE_search.js','atlas-reader.js','atlas-evidence.js'),c('DALYCARE_clinical.html','DALYCARE_directory.js','DALYCARE_search.js','atlas-reader.js','atlas-shell.js','atlas-topic.js','atlas-shell.css','atlas-topic.css')))if(sum(file.info(file.path(stage,names))$size)>524288)stop('Initial asset byte budget exceeded',call.=FALSE)
   atlas_loading_budget(stage,directory)
+  for(helper in c('metadata_schema.R','metadata_registry.R','metadata_export.R','metadata_page.R'))
+    source(file.path(project_root,'R',helper),local=TRUE,encoding='UTF-8')
+  metadata_tables <- if(is.null(reference)) catalog_tables else c(catalog_tables,list(reference$table))
+  atlas_write_metadata(stage,write,canonical,metadata_tables,directory,safe$privacy_metadata$policy_version,
+    provenance,atlas_publication_outcomes(payload$publication_phase_summary %||% canonical$run_summary),
+    public_registry,project_root)
   atlas_public_manifest(stage,build_id,payload$run_id %||% '',safe$privacy_metadata$policy_version,project_root,payload$publication_phase_summary %||% canonical$run_summary)
   files <- list.files(stage,recursive=TRUE,full.names=FALSE)
   if(any(file.info(file.path(stage,files))$size==0)) stop('Empty site asset',call.=FALSE)

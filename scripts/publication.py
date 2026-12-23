@@ -8,7 +8,8 @@ def loading_budget(stage,directory):
     # Conservatively charge the largest route module, while the runtime loads one.
     route_bytes=max((p.stat().st_size for p in stage.glob('atlas-route-*.js')),default=0)
     size=lambda names:sum((stage/name).stat().st_size for name in set(names+['favicon.svg']))+(route_bytes if 'atlas-topic.js' in names else 0)
-    routes=[dict(route='home',bytes=size(['DALYCARE_atlas.html','atlas-pages.css','DALYCARE_entry.js','atlas-entry.js'])),dict(route='clinical topic',bytes=size(common)),dict(route='clinical source membership',bytes=size(common+['DALYCARE_membership.js']))]
+    home=['DALYCARE_atlas.html','DALYCARE_entry.js','atlas-entry.js','atlas-pages.css','atlas-workspace.js','atlas-workspace.css','DALYCARE_directory.js','DALYCARE_search.js']
+    routes=[dict(route='home',bytes=size(home)),dict(route='research evidence',bytes=size(home+['atlas-reader.js','atlas-evidence.js'])),dict(route='clinical topic',bytes=size(common)),dict(route='clinical source membership',bytes=size(common+['DALYCARE_membership.js']))]
     descriptors={}
     for entry in directory['tables']:
         table=json.loads((stage/entry['descriptor']).read_text(encoding='utf-8').split('registerDescriptor(',1)[1].removesuffix(');\n'))['table']

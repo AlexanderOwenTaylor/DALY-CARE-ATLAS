@@ -16,7 +16,7 @@ DALY-CARE Atlas 73 — operating instructions
 
 3. Check the printed run directory and phase/completion reports. Collection, interpretation, website generation and packaging have separate outcomes. A working website or ZIP may still be partial. Inspect each field's reason rather than treating withheld, unrecognised, unassessed or legacy-unknown results as absence.
 
-4. Keep the entire internal run, including outputs/ and logs/, inside NGC. Only the validated site.zip is the sharing package; its public-manifest.json lists the included assets and checksums. Extract all of site.zip before opening DALYCARE_atlas.html, or host that complete folder on a static web server. Do not share the internal run directory, R workspace/history or diagnostics.
+4. Keep the entire run, including site.zip, inside NGC. The validated site.zip contains the screened atlas and its metadata. Its public-manifest.json lists the included assets and checksums. Extract all of site.zip before opening DALYCARE_atlas.html or metadata/index.html. A successful build grants no disclosure, linkage or training permission. Keep the internal outputs, logs, R workspace, local settings and diagnostics private. Follow START-HERE.txt to verify each build offline.
 
 5. To rebuild from retained aggregate CSVs without database access, use the original run directory and the complete current source project:
    Rscript scripts/rebuild_atlas_from_outputs.R "/path/to/run" "/path/to/project"

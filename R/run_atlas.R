@@ -127,7 +127,7 @@ atlas_build_preflight <- function(project_root,source_map_path,run_dir,db_adapte
       if(!requireNamespace('RPostgres',quietly=TRUE)) stop('Required database driver unavailable',call.=FALSE)
     })
   }
-  for(name in c('DALYCARE_entry.html','DALYCARE_atlas.html','DALYCARE_outputs.html','atlas-entry.js','atlas-outputs.js',
+  for(name in c('atlas-workspace.js','atlas-workspace.css','atlas-evidence.js','DALYCARE_entry.html','DALYCARE_atlas.html','DALYCARE_outputs.html','atlas-entry.js','atlas-outputs.js',
     'atlas-transport.js','atlas-pages.css','atlas-vitals.js','atlas-vitals.css','registry-v2.js',
     'DALYCARE_lazy.html','atlas-reader.js','atlas-shell.js','atlas-shell.css','atlas-topic.js','atlas-topic.css','atlas-route-registries.js','atlas-route-vitals.js','atlas-route-laboratory.js','atlas-route-treatment.js','atlas-route-situation.js','atlas-route-feasibility.js','atlas-route-infrastructure.js','atlas-route-variables.js','atlas-route-ehr.js','atlas-route-timeplace.js','atlas-route-sources.js','favicon.svg','OPERATING.txt','THIRD_PARTY_NOTICES.txt')) {
     atlas_preflight_check('missing_or_invalid_template',name,{
@@ -1396,7 +1396,17 @@ normalize_special_manual_run_statuses <- function(source_map = NULL, sources = N
        nzchar(as.character(sources$n_rows %||% "")))
   special_source <- resolver_type %in% c("manual_file", "embedded_fields") |
     canonical_key %in% resource_key(c("FISH", "DANRICHT"))
-  profile_ix <- which(resolved_profiled & !special_source)
+  # Manual availability is a fallback. It must not overwrite direct evidence
+  # of an explicitly loaded file. This does not select or enable a source.
+  recorded_size <- function(x, minimum) {
+    value <- suppressWarnings(as.numeric(as.character(x %||% "")))
+    is.finite(value) & value >= minimum & value == floor(value)
+  }
+  recorded_file <- (sources$source_type %||% "") %in% "file" &
+    (sources$chosen_strategy %||% "") %in% "file_full_load" &
+    (sources$load_status %||% "") %in% "ok" &
+    recorded_size(sources$n_rows, 0) & recorded_size(sources$n_cols, 1)
+  profile_ix <- which((resolved_profiled & !special_source) | recorded_file)
   for (nm in c("attempted_in_current_run", "profiled_in_current_run", "activation_status")) {
     if (!nm %in% names(sources)) sources[[nm]] <- ""
   }
@@ -1429,7 +1439,7 @@ normalize_special_manual_run_statuses <- function(source_map = NULL, sources = N
     df
   }
 
-  fish_ix <- which(canonical_key == resource_key("FISH") | source_key == resource_key("FISH"))
+  fish_ix <- which(!recorded_file & (canonical_key == resource_key("FISH") | source_key == resource_key("FISH")))
   if (length(fish_ix) && fish_embedded_evidence_present(sources, columns)) {
     msg <- "Represented through embedded FISH/cytogenetic fields in RKKP_CLL/RKKP_DaMyDa; no standalone FISH DB table is expected for this run."
     sources$load_status[fish_ix] <- "embedded_fields_represented"
@@ -1444,7 +1454,7 @@ normalize_special_manual_run_statuses <- function(source_map = NULL, sources = N
     checks <- set_checks(checks, "FISH", "info", "source_embedded_fields_represented", msg)
   }
 
-  danricht_ix <- which(canonical_key == resource_key("DANRICHT") | source_key == resource_key("DANRICHT"))
+  danricht_ix <- which(!recorded_file & (canonical_key == resource_key("DANRICHT") | source_key == resource_key("DANRICHT")))
   if (length(danricht_ix)) {
     msg <- "Manual/special source not loaded: DANRICHT requires on-disk project files such as danricht_clean.parquet or DANRICHT_20240412.csv; this is not a DB-attemptable source failure."
     sources$load_status[danricht_ix] <- "manual_file_not_available"

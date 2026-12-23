@@ -216,7 +216,7 @@ registry_v2_validate <- function(row,s,k) {
   if(row$publication_status!='published'||row$summary_status!='published')return(NULL)
   parse<-function(raw,keys) {
     if(!is.character(raw)||length(raw)!=1||nchar(raw,type='bytes')>65536)return(NULL)
-    cells<-tryCatch(jsonlite::fromJSON(raw,simplifyVector=FALSE),error=function(e)NULL)
+    cells<-tryCatch(jsonlite::parse_json(raw,simplifyVector=FALSE),error=function(e)NULL)
     if(is.null(cells)||!is.list(cells)||!is.null(names(cells))||!length(cells)||length(cells)>1000)return(NULL)
     if(!all(vapply(cells,function(c)is.list(c)&&length(names(c))==2&&!anyDuplicated(names(c))&&setequal(names(c),keys)&&is.numeric(c$n)&&!is.na(atlas_registry_privacy_integer(c$n))&&c$n>0,logical(1))))return(NULL)
     cells

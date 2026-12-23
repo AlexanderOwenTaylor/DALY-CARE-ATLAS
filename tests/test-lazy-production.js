@@ -94,8 +94,8 @@ test('registry theme uses exact reviewed identities and the selected clinical an
  const none=await h.window.DALYCARE_OUTPUTS.scanTable('registry_field_summaries','',0,undefined,undefined,{source:'RKKP_DaMyDa',fields:[]});assert.equal(none.total_matches,0);
 });
 
-test('exact registry identity prefers its validated clinical outcome and global links discard source query',async()=>{
- const h=harness('?table=column_profiles&source=RKKP_DaMyDa&field=Stadie');await h.ready();assert.ok(h.requested.some(x=>x.startsWith('output-shards/registry_field_summaries')));assert.ok(!h.requested.some(x=>x.startsWith('output-shards/column_profiles')));assert.match(h.element('detail-content').innerHTML,/data-primary-answer/);assert.ok(h.bytes()<=524288);
+test('legacy untyped registry identity retains its clinical outcome and global links discard source query',async()=>{
+ const h=harness('?source=RKKP_DaMyDa&field=Stadie');await h.ready();assert.ok(h.requested.some(x=>x.startsWith('output-shards/registry_field_summaries')));assert.ok(!h.requested.some(x=>x.startsWith('output-shards/column_profiles')));assert.match(h.element('detail-content').innerHTML,/data-primary-answer/);assert.ok(h.bytes()<=524288);
  assert.match(h.element('task-content').innerHTML,/href="DALYCARE_clinical.html#clinical\/clinical-vitals"/);assert.doesNotMatch(h.element('task-content').innerHTML,/href="#/);
 });
 

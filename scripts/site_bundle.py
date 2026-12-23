@@ -8,7 +8,7 @@ import shutil
 import uuid
 import warnings
 import csv
-from publication import public_manifest, package_site, loading_budget
+from publication import public_manifest, package_site, loading_budget, publication_outcomes
 from pathlib import Path
 from output_evidence import load_registry, _get, _set
 from public_privacy import sanitize_public_payload, audit_public_payload, effective_threshold, VERSION
@@ -469,7 +469,7 @@ def write_site_bundle(output_dir, payload, tables, project_root, provenance, man
         raise ValueError('Unsafe manifest destination')
     stage.mkdir()
     try:
-        resources = {'DALYCARE_atlas.html':'DALYCARE_entry.html','DALYCARE_clinical.html':'DALYCARE_lazy.html', **{name:name for name in ('atlas-entry.js','atlas-outputs.js','atlas-transport.js','atlas-pages.css','atlas-vitals.js','atlas-vitals.css')}}
+        resources = {'DALYCARE_atlas.html':'DALYCARE_entry.html','DALYCARE_clinical.html':'DALYCARE_lazy.html', **{name:name for name in ('atlas-workspace.js','atlas-workspace.css','atlas-evidence.js','atlas-entry.js','atlas-outputs.js','atlas-transport.js','atlas-pages.css','atlas-vitals.js','atlas-vitals.css')}}
         resources['DALYCARE_outputs.html']='DALYCARE_lazy.html'
         resources.update({name:name for name in ('atlas-reader.js','atlas-shell.js','atlas-shell.css','atlas-topic.js','atlas-topic.css','atlas-route-registries.js','atlas-route-vitals.js','atlas-route-laboratory.js','atlas-route-treatment.js','atlas-route-situation.js','atlas-route-feasibility.js','atlas-route-infrastructure.js','atlas-route-variables.js','atlas-route-ehr.js','atlas-route-timeplace.js','atlas-route-sources.js','favicon.svg')})
         for name, source in resources.items():
@@ -484,7 +484,6 @@ def write_site_bundle(output_dir, payload, tables, project_root, provenance, man
         entry = dict(synthetic_validation=synthetic,schema_version=1,build_id=build_id,run_id=payload.get('run_id',''),provenance=provenance)
         if provenance not in ('csv_outputs','legacy_payload'):
             raise ValueError('Invalid entry provenance')
-        write('DALYCARE_entry.js','window.DALYCARE_ENTRY = '+compact(entry)+';\n')
         (stage/'output-shards').mkdir()
         (stage/'table-descriptors').mkdir()
         (stage/'downloads').mkdir()
@@ -573,6 +572,8 @@ def write_site_bundle(output_dir, payload, tables, project_root, provenance, man
         write('DALYCARE_output_catalogue.js','window.DALYCARE_OUTPUT_CATALOGUE = '+compact(catalogue)+';\n')
         directory=dict(synthetic_validation=synthetic,schema_version=2,build_id=build_id,run_id=payload.get('run_id',''),minimum_cell_count=minimum,tables=[{k:t[k] for k in ('id','title','status','represented_row_count') if k in t}|dict(descriptor='table-descriptors/'+t['id']+'.js') for t in catalogue_tables])
         directory['sources']=[{k:r.get(k) for k in ('table_name','load_status','domain','subdomain')} for r in (canonical.get('sources') or safe_tables.get('catalog_rows') or []) if isinstance(r,dict) and isinstance(r.get('table_name'),str)]
+        entry['outcomes']=publication_outcomes(payload.get('publication_phase_summary',canonical.get('run_summary',[])))
+        write('DALYCARE_entry.js','window.DALYCARE_ENTRY = '+compact(entry)+';\n')
         write('DALYCARE_membership.js','window.DALYCARE_MEMBERSHIP = '+compact(dict(build_id=build_id,inventory=safe_tables.get('clinical_source_inventory')))+';\n')
         write_reference_index(stage,build_id,canonical,catalogue_tables,directory)
         write('DALYCARE_directory.js','window.DALYCARE_DIRECTORY = '+compact(directory)+';\n')
@@ -585,7 +586,7 @@ def write_site_bundle(output_dir, payload, tables, project_root, provenance, man
             if source not in sources:sources.append(source)
             fields.append([sources.index(source),field,labels.get(source,{}).get(field,'')])
         write('DALYCARE_search.js','window.DALYCARE_SEARCH = '+compact(dict(schema_version=1,build_id=build_id,sources=sources,fields=fields))+';\n')
-        for names in [('DALYCARE_atlas.html','DALYCARE_entry.js','atlas-entry.js','atlas-pages.css'),('DALYCARE_clinical.html','DALYCARE_directory.js','DALYCARE_search.js','atlas-reader.js','atlas-shell.js','atlas-topic.js','atlas-shell.css','atlas-topic.css')]:
+        for names in [('DALYCARE_atlas.html','DALYCARE_entry.js','atlas-entry.js','atlas-pages.css','atlas-workspace.js','atlas-workspace.css','DALYCARE_directory.js','DALYCARE_search.js'),('DALYCARE_atlas.html','DALYCARE_entry.js','atlas-entry.js','atlas-pages.css','atlas-workspace.js','atlas-workspace.css','DALYCARE_directory.js','DALYCARE_search.js','atlas-reader.js','atlas-evidence.js'),('DALYCARE_clinical.html','DALYCARE_directory.js','DALYCARE_search.js','atlas-reader.js','atlas-shell.js','atlas-topic.js','atlas-shell.css','atlas-topic.css')]:
             if sum((stage/n).stat().st_size for n in names)>ENTRY_BYTES:
                 raise ValueError('Initial asset byte budget exceeded')
         for name in ('THIRD_PARTY_NOTICES.txt','OPERATING.txt'):

@@ -537,6 +537,23 @@ semantic_rehydrate_args <- function(args, project_root='.') {
     }
     existing <- existing[valid,,drop=FALSE]
     existing <- existing[!duplicated(semantic_identity_key(existing)),,drop=FALSE]
+    # Earlier producers inferred extra registry groups which screening already
+    # withheld. Keep saved interpretations, but renew exact current relationships
+    # together. A conflicting saved link is an error, never a migration hint.
+    fresh <- match(existing$semantic_id,generated$dictionary$semantic_id)
+    same <- !is.na(fresh) & semantic_identity_key(existing)==fresh_keys[fresh]
+    saved_links <- args$semantic_panel_links
+    if(is.data.frame(saved_links) && nrow(saved_links)) {
+      previous <- match(saved_links$semantic_id,existing$semantic_id)
+      active <- which(!is.na(previous) & same[previous])
+      if(length(active)) {
+        old_ids <- existing$clinical_concept_id[previous[active]]
+        if(!identical(as.character(saved_links$clinical_concept_id[active]),as.character(old_ids)))
+          stop('Saved panel link conflicts with the exact dictionary concept',call.=FALSE)
+        args$semantic_panel_links$clinical_concept_id[active] <- generated$dictionary$clinical_concept_id[fresh[previous[active]]]
+      }
+    }
+    existing$clinical_concept_id[same] <- generated$dictionary$clinical_concept_id[fresh[same]]
     missing <- !semantic_identity_key(generated$dictionary) %in% semantic_identity_key(existing)
     generated$dictionary <- bind_rows_base(list(existing,generated$dictionary[missing,,drop=FALSE]))
   }
@@ -550,11 +567,16 @@ semantic_rehydrate_args <- function(args, project_root='.') {
   }
   if(is.data.frame(args$semantic_code_map) && nrow(args$semantic_code_map)) {
     saved <- align_semantic_frame(args$semantic_code_map,semantic_code_map_columns())
-    # An exact stable-ID match recovers old lineage without assigning a legacy
-    # source-only code to an arbitrary current field with the same code.
+    # Inventory identifiers are local to one run. Never recover a field from
+    # an ordinal alone. The field-specific key, source, system and code must
+    # all match a current private inventory row.
     absent_field <- is.na(saved$raw_column) | !nzchar(saved$raw_column)
     index <- match(saved$semantic_id,generated$code_map$semantic_id)
     recover <- absent_field & !is.na(index)
+    for(field in c('source_name','code_system','code')) {
+      expected <- generated$code_map[[field]][index]
+      recover <- recover & !is.na(saved[[field]]) & !is.na(expected) & saved[[field]]==expected
+    }
     saved$raw_column[recover] <- generated$code_map$raw_column[index[recover]]
     absent_field <- is.na(saved$raw_column) | !nzchar(saved$raw_column)
     for(i in which(absent_field)) saved$notes[[i]] <- semantic_append_text(saved$notes[[i]],'Legacy field lineage unavailable; retained as separate source-level evidence, not assigned to any current field.')
@@ -600,6 +622,8 @@ semantic_rehydrate_args <- function(args, project_root='.') {
 build_semantic_outputs <- function(project_root = '.', sources = NULL, column_profiles = NULL,
                                    panels = list(), min_cell_count = atlas_min_cell_count()) {
   validate_local_terminology(project_root)
+  if(!exists('atlas_metadata_reference',mode='function'))source(file.path(project_root,'R/metadata_privacy.R'),local=TRUE)
+  reference <- atlas_metadata_reference(project_root)
   out <- empty_semantic_outputs()
   labels <- utils::read.csv(file.path(project_root,'config','clinical-display-dictionary.csv'),stringsAsFactors=FALSE,check.names=FALSE,fileEncoding='UTF-8')
   labels <- labels[labels$kind=='field',,drop=FALSE]
@@ -611,10 +635,10 @@ build_semantic_outputs <- function(project_root = '.', sources = NULL, column_pr
     reviewed <- nrow(label)==1L && !is.na(label$label[[1]]) && nzchar(label$label[[1]])
     context <- if(is.data.frame(sources) && 'table_name' %in% names(sources)) sources[sources$table_name==source,,drop=FALSE] else data.frame()
     get <- function(frame,key,default='') if(nrow(frame) && key %in% names(frame)) first_nonblank(frame[[key]],default) else default
-    definition <- if(reviewed && grepl('^RKKP_(DaMyDa|LYFO|CLL)$',source)) registry_column_definition(field,source) else NULL
-    concept <- if(!is.null(definition) && definition$status!='candidate') definition$concept_id else semantic_exact_id(source,field)
+    identity <- semantic_exact_id(source,field)
+    concept <- atlas_metadata_concept_id(reference,source,field,'',identity)
     group <- if(grepl('^RKKP_',source)) 'Disease Registries' else get(column,'domain',get(context,'domain','Source fields'))
-    rows[[i]] <- semantic_row(semantic_id=semantic_exact_id(source,field),clinical_concept_id=concept,
+    rows[[i]] <- semantic_row(semantic_id=identity,clinical_concept_id=concept,
       clinical_variable=if(reviewed) label$label[[1]] else field,clinical_group=group,
       clinical_subgroup=get(column,'subdomain',get(context,'subdomain','Source fields')),
       semantic_meaning=if(reviewed) label$definition[[1]] else 'Description unavailable',
@@ -626,7 +650,7 @@ build_semantic_outputs <- function(project_root = '.', sources = NULL, column_pr
       evidence_file='atlas_column_profiles.csv; atlas_sources.csv',evidence_filter=paste0('source=',source,'; column=',field),
       mapping_confidence=if(reviewed) 'reviewed_display_label' else 'unreviewed',mapping_status=if(reviewed) 'reviewed_display_label' else 'description_unavailable',
       privacy_note=paste('Field metadata only; value profile:',get(column,'profile_kind','not_produced')),
-      clinical_caveat='Stored unit unverified. Field discovery and reviewed names do not establish observed values or clinical findings.',
+      clinical_caveat='This definition supplies no stored-unit verification. Check the exact registry assessment separately.',
       search_terms=semantic_terms(c(source,field,if(reviewed)c(label$label,label$label_da) else character(),group)),
       prior_display_label='',curator_label_provenance=if(reviewed) semantic_terms(c('config/clinical-display-dictionary.csv',label$source_label,label$retrieved_on)) else '')
   }
@@ -639,15 +663,17 @@ build_semantic_outputs <- function(project_root = '.', sources = NULL, column_pr
       r <- descriptors[i,,drop=FALSE]
       if(any(is.na(r)) || any(!nzchar(unlist(r)))) next
       def <- vital_descriptor_definition(r$descriptor[[1]])
-      rows[[length(rows)+1L]] <- semantic_row(semantic_id=semantic_exact_id(r$source_name,r$name_col,r$value_col,r$descriptor),
-        clinical_concept_id=def$concept_id,clinical_variable=def$variable,clinical_group='Vitals',clinical_subgroup=def$subgroup,
+      identity <- semantic_exact_id(r$source_name,r$name_col,r$value_col,r$descriptor)
+      concept <- atlas_metadata_concept_id(reference,r$source_name,r$name_col,r$descriptor,identity)
+      rows[[length(rows)+1L]] <- semantic_row(semantic_id=identity,
+        clinical_concept_id=concept,clinical_variable=def$variable,clinical_group='Vitals',clinical_subgroup=def$subgroup,
         semantic_meaning=if(def$status=='candidate') 'Description unavailable' else def$meaning,source_name=r$source_name,object_name=r$source_name,
         raw_column=r$name_col,raw_descriptor=r$descriptor,raw_code='',raw_value='',code_system='local_SP_descriptor',unit='',
         value_type='numeric',data_shape='long_descriptor_table',value_column=r$value_col,
         n_rows=NA_real_,n_patients=NA_real_,pct_non_missing=NA_real_,evidence_file='current panel: vital_descriptors',
         evidence_filter=semantic_exact_filter(r$name_col,r$descriptor),mapping_confidence=def$confidence,
         mapping_status=if(def$status=='candidate') 'description_unavailable' else 'reviewed_display_label',
-        privacy_note='Descriptor metadata only',clinical_caveat='Stored unit unverified; descriptor and result field must be interpreted together.',
+        privacy_note='Descriptor metadata only',clinical_caveat='This definition supplies no stored-unit verification. Interpret the descriptor and result field together.',
         search_terms=semantic_terms(c(r$source_name,r$name_col,r$value_col,r$descriptor,def$terms)),
         curator_label_provenance='Reviewed vital descriptor display vocabulary in R/semantic_dictionary.R; no stored-unit verification')
     }
@@ -658,9 +684,13 @@ build_semantic_outputs <- function(project_root = '.', sources = NULL, column_pr
     inventory <- unique(inventory[c('table_name','code_column','lab_code')])
     terminology <- utils::read.csv(file.path(project_root,'config','npu-display-dictionary.csv'),stringsAsFactors=FALSE,fileEncoding='UTF-8')
     index <- match(toupper(inventory$lab_code),terminology$code)
+    # Private run-local namespace, disjoint from clinical concepts. Public
+    # projections withhold these links as well as the observed codes.
+    concept_number <- match(inventory$lab_code,unique(inventory$lab_code))
     out$code_map <- bind_rows_base(lapply(seq_len(nrow(inventory)),function(i) {
       r <- inventory[i,,drop=FALSE]; hit <- index[[i]]; known <- !is.na(hit)
-      semantic_code_row(semantic_id=semantic_exact_id(r$table_name,r$code_column,r$lab_code),clinical_concept_id=semantic_exact_id('NPU',r$lab_code),
+      semantic_code_row(semantic_id=paste0('inventory_',semantic_exact_id(r$table_name,r$code_column),'_',i),
+        clinical_concept_id=paste0('inventory_concept_',concept_number[[i]]),
         clinical_variable=if(known) terminology$label[[hit]] else 'Description unavailable',clinical_group='Laboratory',source_name=r$table_name,
         object_name=r$table_name,raw_column=r$code_column,code_system='NPU',code=r$lab_code,code_name=if(known) terminology$label[[hit]] else 'Description unavailable',
         panel='Current source code inventory',n_rows=NA_real_,n_patients=NA_real_,evidence_file='current panel: lab_npu_code_coverage',

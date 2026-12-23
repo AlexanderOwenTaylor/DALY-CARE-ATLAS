@@ -247,6 +247,10 @@ product_panel_raw_fields <- function(dictionary, panel_links, project_root = "."
     if (!nrow(panel_links)) panel_links <- semantic_panel_links_for_dictionary(dictionary)
     links <- panel_links[panel_links$semantic_id %in% dictionary$semantic_id, , drop = FALSE]
     if (nrow(links)) {
+      expected <- dictionary$clinical_concept_id[match(links$semantic_id,dictionary$semantic_id)]
+      if(!'clinical_concept_id' %in% names(links) || anyNA(expected) || anyNA(links$clinical_concept_id) ||
+         any(links$clinical_concept_id != expected))
+        stop('Panel link conflicts with the exact dictionary concept',call.=FALSE)
       for (i in seq_len(nrow(links))) {
         idx <- match(links$semantic_id[[i]], dictionary$semantic_id)
         if (is.na(idx)) next
