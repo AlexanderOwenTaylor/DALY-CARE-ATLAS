@@ -138,13 +138,9 @@ sp <- Filter(function(s)s$id=='atlas_spatial_region_counts',registry$artifacts)[
 region <- data.frame(table_name='S',domain='D',subdomain='D',atlas_role='events',region_column='RegionCode',region_code='01',region_name='Synthetic',n_rows=1,pct_rows=1,count_basis='source_rows')
 write_csv(region,file.path(coverage_run,sp$source_file));tab <- Filter(function(t)t$id==sp$id,atlas_output_evidence(coverage_run,root))[[1]]
 expect_equal(tab$rows[[1]]$region_column,'RegionCode');expect_true(is.null(tab$rows[[1]]$n_rows))
-# Shipped-resource fixture installation; the untouched DESCRIPTION has no
-# maintainer email, so install only a copy with an explicitly synthetic contact.
+# Install the shipped package files unchanged, including the actual DESCRIPTION.
 package_copy <- file.path(work,'package-fixture');dir.create(package_copy)
 for(item in c('R','inst','DESCRIPTION','NAMESPACE','LICENSE')) expect_true(file.copy(file.path(root,item),package_copy,recursive=TRUE))
-description <- readLines(file.path(package_copy,'DESCRIPTION'),warn=FALSE)
-description <- sub('role = c("aut", "cre")','email = "synthetic-maintainer@example.invalid", role = c("aut", "cre")',description,fixed=TRUE)
-writeLines(description,file.path(package_copy,'DESCRIPTION'))
 lib <- file.path(work,'library');dir.create(lib)
 install_log <- file.path(work,'install.log')
 status <- system2(file.path(R.home('bin'),if(.Platform$OS.type=='windows')'R.exe' else 'R'),shQuote(c('CMD','INSTALL',paste0('--library=',lib),package_copy)),stdout=install_log,stderr=install_log)
@@ -176,6 +172,12 @@ installed_payload <- list(run_id='installed-only',catalog_rows=list(),review_inf
   clinical_source_inventory=getFromNamespace('clinical_source_inventory','dalycareatlas')(list(),installed_spec))
 installed_paths <- namespace_publish(installed_run,installed_payload,empty_root,output_evidence=list())
 installed_manifest <- read.csv(installed_paths$manifest,stringsAsFactors=FALSE,check.names=FALSE)
+expect_true(all(paste0('site/metadata/',c('schema.json','catalog.json','index.html')) %in% installed_manifest$relative_path))
+installed_site <- file.path(installed_run,'site')
+installed_metadata <- getFromNamespace('atlas_check_metadata','dalycareatlas')(
+  installed_site,jsonlite::fromJSON(file.path(installed_site,'public-manifest.json'),simplifyVector=FALSE))
+expect_equal(installed_metadata$run_id,'installed-only')
+expect_true(installed_metadata$governance$review_only)
 member_row <- installed_manifest[installed_manifest$artifact_id=='clinical_source_membership',,drop=FALSE]
 expect_equal(nrow(member_row),1L)
 expect_equal(member_row$clinical_source_inventory_version,installed_spec$inventory_version)

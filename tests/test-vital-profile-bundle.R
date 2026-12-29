@@ -6,6 +6,11 @@ events<-lapply(c('displayname','numericvalue','recorded_time','meas_value','meas
 dedicated<-list(profile('SP_PatientInfo','bmi'),profile('SP_PatientInfo','weight_in_kg'),profile('SP_PatientInfo','height_in_cm'),profile('RKKP_DaMyDa','Reg_Hoejde'),profile('RKKP_DaMyDa','Reg_Vaegt'))
 rows<-c(events,dedicated,list(dedicated[[1]],profile('SP_VitaleVaerdier_old','numericvalue'),profile('sp_vitalevaerdier','numericvalue'),profile('SP_VitaleVaerdier','NumericValue'),profile('SP_VitaleVaerdier','patient_id'),profile('Other','bmi')))
 paths<-publish(rows,list(column_profile_rows=list(profile('SP_PatientInfo','bmi',mean=999))))
+metadata <- jsonlite::fromJSON(file.path(out,'metadata','catalog.json'),simplifyVector=FALSE)
+profiles <- Filter(function(t)t$id=='column_profiles',metadata$tables)[[1]]
+expect_equal(profiles$status,'limited')
+expect_equal(profiles$complete,FALSE)
+expect_equal(profiles$represented_row_count,length(rows))
 emitted<-read_public_table(out,'column_profiles')
 expect_equal(lapply(emitted,function(r)r[c('table_name','column_name')]),lapply(rows,function(r)r[c('table_name','column_name')]))
 expect_equal(emitted[[12]],emitted[[17]]);expect_true(all(vapply(emitted,function(r)is.null(r$mean),logical(1))))
