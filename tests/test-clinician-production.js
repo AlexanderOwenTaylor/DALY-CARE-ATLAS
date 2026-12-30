@@ -3,6 +3,9 @@ function presentation(){
  const elements=new Map(),element=id=>{if(!elements.has(id))elements.set(id,{innerHTML:'',textContent:'',querySelectorAll:()=>[]});return elements.get(id);};
  const window={location:{pathname:'DALYCARE_clinical.html'},DALYCARE_SEARCH:{sources:['SP_VitaleVaerdier'],fields:[[0,'recorded_time','']]},DALYCARE_SHELL:{fieldLink:(s,f)=>'DALYCARE_outputs.html?'+new URLSearchParams({source:s,field:f}),contextLinks:()=>'<a>Years and regions</a>'}};
  const ctx=vm.createContext({window,document:{getElementById:element},URLSearchParams});
+ // The generated shell loads the real measurement reader before the topic module.
+ window.DALYCARE_DIRECTORY={schema_version:2,run_id:'fictional_run',build_id:'fictional_build',tables:[]};
+ vm.runInContext(fs.readFileSync('inst/templates/atlas-reader.js','utf8'),ctx);
  vm.runInContext(fs.readFileSync('inst/templates/atlas-topic.js','utf8'),ctx);
  const esc=x=>String(x??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
  return {window,ctx,element,render(id,rows,extra={}){const target=element('detail');window.DALYCARE_TOPIC.renderTable({table:{id,title:id,columns:Object.keys(rows[0]||{}).map(key=>({key}))},result:{rows,total_matches:rows.length,complete:true},esc,format:x=>String(x??'Missing'),target,...extra});return target.innerHTML;}};
@@ -23,6 +26,7 @@ test('vital semantic answers distinguish current supported and reference only id
  const p=presentation(),base={source_name:'SP_VitaleVaerdier',raw_column:'displayname',value_column:'meas_value',raw_descriptor:'Puls',clinical_variable:'Pulse',data_shape:'long_descriptor_table',evidence_file:'current panel: vital_descriptors',evidence_filter:'"displayname" = \'Puls\'',mapping_status:'reviewed_display_label'};
  const html=p.render('semantic_dictionary',[base,{...base,raw_descriptor:'Resp.frekvens',mapping_status:'saved_definition_inventory_unassessed'}],{source:'SP_VitaleVaerdier'});
  assert.match(html,/Supported current measurement names/);assert.match(html,/Reference.only/);assert.match(html,/recorded_time/);assert.match(html,/Required filter/);assert.match(html,/meas_value/);assert.match(html,/omitted names.*absent/i);
+ assert.doesNotMatch(html,/data-measurement/,'missing semantic IDs must not produce definition links');
 });
 test('coverage label-only rows show null counts as withheld and discrete years',()=>{
  const html=presentation().render('atlas_temporal_coverage_years',[{table_name:'SP_VitaleVaerdier',date_column:'recorded_time',year:2021,n_rows:null,count_privacy_status:'withheld_partition_counts'},{table_name:'SP_VitaleVaerdier',date_column:'recorded_time',year:2024,n_rows:null,count_privacy_status:'withheld_partition_counts'}]);
@@ -45,8 +49,13 @@ test('withheld lab usage retains exact code field without invented observed code
 });
 test('vital inventory groups exact descriptor identity without pooling distinct result columns',()=>{
  const p=presentation(),base={source_name:'SP_VitaleVaerdier',raw_column:'displayname',raw_descriptor:'Puls',clinical_variable:'Pulse',data_shape:'long_descriptor_table',evidence_file:'current panel: vital_descriptors',mapping_status:'reviewed_display_label',evidence_filter:'displayname = Puls'};
- const html=p.render('semantic_dictionary',['meas_value','meas_value_clean','numericvalue'].map(value_column=>({...base,value_column})),{source:'SP_VitaleVaerdier'});
- assert.equal((html.match(/data-primary-answer/g)||[]).length,1);for(const name of ['meas_value','meas_value_clean','numericvalue'])assert.match(html,new RegExp(name));assert.equal((html.match(/Stored unit/g)||[]).length,1);
+ const columns=['meas_value','meas_value_clean','numericvalue'];
+ const html=p.render('semantic_dictionary',columns.map(value_column=>({...base,value_column,semantic_id:'pulse_'+value_column})),{source:'SP_VitaleVaerdier'});
+ const links=[...html.matchAll(/data-measurement href="([^"]+)"/g)].map(([,href])=>
+  Object.fromEntries(new URL(href.replaceAll('&amp;','&'),'https://example.invalid/').searchParams));
+ assert.deepEqual(links,columns.map(value_column=>({table:'semantic_dictionary',source:base.source_name,field:base.raw_column,
+  item:'pulse_'+value_column,descriptor:base.raw_descriptor,value_column,run:'fictional_run',build:'fictional_build'})));
+ assert.equal((html.match(/data-primary-answer/g)||[]).length,1);for(const name of columns)assert.match(html,new RegExp(name));assert.equal((html.match(/Stored unit/g)||[]).length,1);
 });
 test('registry browse is compact while an explicitly selected clinical field is expanded',()=>{
  const p=presentation(),row={table_name:'RKKP_DaMyDa',source_column:'Stadie',label:'Recorded stage',kind:'categorical',summary_status:'field_absent'};
